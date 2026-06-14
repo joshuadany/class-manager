@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="학급관리">
+    <title>초등 학급 관찰 및 멀티 평가판 시스템 v8 (온라인)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght=300;400;500;700&display=swap');
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        @media print {
+            body * { visibility: hidden; }
+            .print-area, .print-area * { visibility: visible; }
+            .print-area { position: absolute; left: 0; top: 0; width: 100%; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 low-dpi relative">
+
+    <div id="authOverlay" class="fixed inset-0 bg-slate-900 z-[100] flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl p-8 w-full max-w-sm shadow-2xl space-y-5">
+            <div class="text-center space-y-1">
+                <h2 class="text-xl font-bold text-slate-900">🍎 학급 관리 시스템</h2>
+                <p class="text-xs text-slate-500">교사 로그인 후 이용하세요</p>
+            </div>
+            <div id="authConfigWarn" class="hidden text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-3 leading-relaxed"></div>
+            <div class="space-y-3">
+                <input type="email" id="auth-email" placeholder="이메일" autocomplete="username" class="w-full border border-slate-300 rounded-lg p-3 text-sm outline-none focus:border-blue-500">
+                <input type="password" id="auth-password" placeholder="비밀번호" autocomplete="current-password" class="w-full border border-slate-300 rounded-lg p-3 text-sm outline-none focus:border-blue-500">
+            </div>
+            <div id="authError" class="hidden text-xs text-red-600"></div>
+            <div class="flex gap-2">
+                <button onclick="doLogin()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg text-sm font-bold transition">로그인</button>
+                <button onclick="doSignup()" class="flex-1 border border-blue-600 text-blue-600 hover:bg-blue-50 py-3 rounded-lg text-sm font-bold transition">회원가입</button>
+            </div>
+            <p class="text-[11px] text-slate-400 text-center leading-relaxed">처음이면 회원가입으로 계정을 한 번 만든 뒤 로그인하세요.<br>학생 개인정보가 포함되니 비밀번호를 안전하게 관리하세요.</p>
+        </div>
+    </div>
+
+    <header class="bg-slate-900 text-white p-4 shadow-md no-print">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+            <h1 class="text-xl font-bold flex items-center gap-2">🍎 초등 학급 관찰 및 멀티 평가판 대시보드 v8</h1>
+            <div class="flex items-center gap-2">
+                <button onclick="exportToCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow">📊 엑셀(CSV) 다운로드</button>
+                <button onclick="doLogout()" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition shadow">🚪 로그아웃</button>
+            </div>
+        </div>
+    </header>
+
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-10 no-print">
+        <div class="max-w-7xl mx-auto flex overflow-x-auto">
+            <button onclick="switchTab('individual')" id="tab-individual" class="tab-btn px-6 py-4 border-b-2 border-blue-600 text-blue-600 font-medium text-sm whitespace-nowrap">👤 학생별 관찰 기록</button>
+            <button onclick="switchTab('checklist')" id="tab-checklist" class="tab-btn px-6 py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm whitespace-nowrap">🎯 학급 체크/평가판</button>
+            <button onclick="switchTab('counsel')" id="tab-counsel" class="tab-btn px-6 py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm whitespace-nowrap">💬 학생, 학부모 상담</button>
+            <button onclick="switchTab('weekly')" id="tab-weekly" class="tab-btn px-6 py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm whitespace-nowrap">📅 주간 종합 리포트</button>
+            <button onclick="switchTab('charts')" id="tab-charts" class="tab-btn px-6 py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm whitespace-nowrap">📈 데이터 분석 차트</button>
+            <button onclick="switchTab('consult')" id="tab-consult" class="tab-btn px-6 py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm whitespace-nowrap">📄 관찰, 평가 기록 출력</button>
+            <button onclick="switchTab('printCounsel')" id="tab-printCounsel" class="tab-btn px-6 py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm whitespace-nowrap">📄 상담기록 출력</button>
+            <button onclick="switchTab('manage')" id="tab-manage" class="tab-btn px-6 py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-700 font-medium text-sm whitespace-nowrap">⚙️ 학생 명단 관리</button>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-4 sm:p-6 min-h-[calc(100vh-140px)]">
+        <section id="content-individual" class="tab-content grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 lg:col-span-1">
+                <h3 class="font-bold text-slate-700 mb-3 text-sm">👥 우리 반 학생 명단</h3>
+                <div id="studentList" class="space-y-2"></div>
+            </div>
+            <div class="lg:col-span-3 space-y-6">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="text-lg font-bold text-slate-800 mb-4"><span id="selectedStudentName" class="text-blue-600">학생</span> 상세 관찰지 구성</h3>
+                    <form id="recordForm" onsubmit="saveRecord(event)" class="space-y-6">
+                        <div class="bg-slate-50/50 p-4 rounded-xl border border-slate-200 space-y-3">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                <div><label class="block text-xs font-semibold text-slate-600 mb-1">활동/지도 제목</label><input type="text" id="info-title" placeholder="예: 단원 갈등 해결 토론" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none"></div>
+                                <div><label class="block text-xs font-semibold text-slate-600 mb-1">교과 목 / 분야</label><input type="text" id="info-subject" placeholder="예: 국어(말하기), 창체" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none"></div>
+                                <div><label class="block text-xs font-semibold text-slate-600 mb-1">수업 상황 / 대주제</label><input type="text" id="info-situation" placeholder="예: 모둠 프로젝트 수업" class="w-full bg-white border border-slate-200 rounded-lg p-2 text-sm outline-none"></div>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200">
+                                <button type="button" onclick="setEvalMode('quant')" id="btn-mode-quant" class="mode-btn px-4 py-2 text-xs font-medium rounded-lg bg-white shadow-sm text-blue-600">📊 정량 지표 평가만</button>
+                                <button type="button" onclick="setEvalMode('qual')" id="btn-mode-qual" class="mode-btn px-4 py-2 text-xs font-medium rounded-lg text-slate-600">✍️ 정성 행동 서술만</button>
+                                <button type="button" onclick="setEvalMode('mixed')" id="btn-mode-mixed" class="mode-btn px-4 py-2 text-xs font-medium rounded-lg text-slate-600">✨ 혼합 평가 (둘 다 입력)</button>
+                            </div>
+                        </div>
+                        <div class="bg-white p-4 border border-slate-200 rounded-xl space-y-4">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div class="space-y-2 border-r border-slate-100 pr-2">
+                                    <span class="text-sm font-bold text-slate-700 block">👤 수업 태도</span>
+                                    <div id="box-attitude-quant"><select id="rating-attitude" class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm outline-none"><option value="매우 양호">🟢 매우 양호</option><option value="보통">🟡 보통</option><option value="집중 필요">🔴 집중 필요</option></select></div>
+                                    <div id="box-attitude-qual" class="hidden"><textarea id="text-attitude-qual" rows="3" placeholder="태도 서술의견 입력..." class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs resize-none outline-none"></textarea></div>
+                                </div>
+                                <div class="space-y-2 border-r border-slate-100 pr-2">
+                                    <span class="text-sm font-bold text-slate-700 block">📖 학업 성취도</span>
+                                    <div id="box-academic-quant"><select id="rating-academic" class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm outline-none"><option value="상">🟢 상 (완전 이해)</option><option value="중">🟡 중 (보통)</option><option value="하">🔴 하 (보완 요망)</option></select></div>
+                                    <div id="box-academic-qual" class="hidden"><textarea id="text-academic-qual" rows="3" placeholder="성취 서술의견 입력..." class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs resize-none outline-none"></textarea></div>
+                                </div>
+                                <div class="space-y-2">
+                                    <span class="text-sm font-bold text-slate-700 block">📝 과제 수행</span>
+                                    <div id="box-homework-quant"><select id="rating-homework" class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-sm outline-none"><option value="완료">🟢 제시간에 완료</option><option value="미진">🟡 제출했으나 미진</option><option value="미제출">🔴 미제출/지연</option></select></div>
+                                    <div id="box-homework-qual" class="hidden"><textarea id="text-homework-qual" rows="3" placeholder="과제 서술의견 입력..." class="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs resize-none"></textarea></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50/30 p-4 rounded-xl border border-slate-100">
+                            <div><label class="block text-xs font-semibold text-slate-500 mb-1">생활지도 서술</label><textarea id="text-life" rows="2" placeholder="교우관계 등 기록" class="w-full bg-white border rounded-lg p-2.5 text-sm resize-none outline-none"></textarea></div>
+                            <div><label class="block text-xs font-semibold text-slate-500 mb-1">인성 요소</label><textarea id="text-character" rows="2" placeholder="배려심 관찰 사례" class="w-full bg-white border rounded-lg p-2.5 text-sm resize-none outline-none"></textarea></div>
+                            <div><label class="block text-xs font-semibold text-slate-500 mb-1">지도/조치 내용</label><textarea id="text-guidance" rows="2" placeholder="교사 조치 피드백" class="w-full bg-white border rounded-lg p-2.5 text-sm resize-none outline-none"></textarea></div>
+                        </div>
+                        <div class="bg-slate-100 p-4 rounded-xl border border-slate-200 space-y-3">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                <div class="bg-white p-3 rounded-lg border text-center"><label class="block text-xs font-semibold text-slate-500 mb-1">📸 사진 첨부</label><input type="file" id="upload-obs-photo" accept="image/*" class="text-xs w-full text-slate-400"></div>
+                                <div class="bg-white p-3 rounded-lg border text-center"><label class="block text-xs font-semibold text-slate-500 mb-1">🎥 동영상 링크</label><input type="url" id="obs-video-url" placeholder="구글드라이브/유튜브 링크" class="text-xs w-full border border-slate-200 rounded p-1.5 outline-none focus:border-blue-400"></div>
+                                <div class="bg-white p-3 rounded-lg border text-center"><label class="block text-xs font-semibold text-slate-500 mb-1">🎙️ 오디오 녹음</label><input type="file" id="upload-obs-audio" accept="audio/*" class="text-xs w-full text-slate-400"></div>
+                            </div>
+                        </div>
+                        <div class="flex justify-end"><button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium shadow-md">💾 관찰 기록 저장</button></div>
+                    </form>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200"><h3 class="font-bold text-slate-700 mb-4 text-sm">🕒 해당 학생 누적 관찰 타임라인</h3><div id="individualTimeline" class="space-y-4"></div></div>
+            </div>
+        </section>
+
+        <section id="content-checklist" class="tab-content hidden grid grid-cols-1 lg:grid-cols-4 gap-6 no-print">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 lg:col-span-1 space-y-4">
+                <div class="flex flex-col gap-2 border-b border-slate-100 pb-3">
+                    <h3 class="font-bold text-slate-700 text-sm">📋 생성된 체크/평가판</h3>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button onclick="openChecklistModal('check')" class="bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold py-2 rounded-lg transition shadow">➕ 새 체크판</button>
+                        <button onclick="openChecklistModal('eval')" class="bg-orange-500 hover:bg-orange-600 text-white text-[11px] font-bold py-2 rounded-lg transition shadow">➕ 새 평가판</button>
+                    </div>
+                </div>
+                <div id="checklistMenuContainer" class="space-y-2"></div>
+            </div>
+            
+            <div class="lg:col-span-3 bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-200 pb-4 gap-4" id="activeChecklistHeader"></div>
+                
+                <div id="matrixActionBar" class="flex flex-wrap items-center gap-2 hidden">
+                    <button onclick="triggerColumnTitleEdit()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1">✏️ 항목 수정</button>
+                    <button onclick="addNewStudentToActiveBoard()" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1 shadow-sm">👤 학생 추가</button>
+                    <button onclick="resetCurrentBoardData()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1">🔄 전체 초기화</button>
+                    <button onclick="deleteCurrentActiveBoard()" class="bg-slate-100 hover:bg-slate-200 text-red-600 px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 flex items-center gap-1">🗑️ 삭제</button>
+                </div>
+                
+                <div class="overflow-x-auto rounded-lg border border-slate-200">
+                    <table class="w-full text-center border-collapse">
+                        <thead>
+                            <tr id="checklistTableHead" class="bg-slate-100 text-slate-600 text-xs font-bold border-b border-slate-200">
+                                <th class="p-3 text-center w-16">번호</th>
+                                <th class="p-3 text-center w-24">학생명</th>
+                            </tr>
+                        </thead>
+                        <tbody id="checklistTableBody" class="divide-y divide-slate-100 text-sm text-slate-700"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="content-counsel" class="tab-content hidden grid grid-cols-1 lg:grid-cols-4 gap-6 no-print">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 lg:col-span-1"><h3 class="font-bold text-slate-700 mb-3 text-sm">👥 대상 학생 선택</h3><div id="counselStudentList" class="space-y-2"></div></div>
+            <div class="lg:col-span-3 space-y-6">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="text-lg font-bold text-slate-800 mb-4"><span id="selectedCounselStudentName" class="text-indigo-600">학생</span> 상담 기록 카드</h3>
+                    <form id="counselForm" onsubmit="saveCounselRecord(event)" class="space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 mb-1.5">👥 상담 대상 구분</label>
+                                <div class="inline-flex p-1 bg-slate-100 rounded-lg border w-full">
+                                    <button type="button" onclick="setCounselTarget('학생')" id="btn-target-student" class="counsel-target-btn flex-1 py-1.5 text-xs font-medium rounded bg-white shadow-sm text-indigo-600">학생 상담</button>
+                                    <button type="button" onclick="setCounselTarget('학부모')" id="btn-target-parent" class="counsel-target-btn flex-1 py-1.5 text-xs font-medium rounded text-slate-600">학부모 상담</button>
+                                </div>
+                            </div>
+                            <div><label class="block text-xs font-bold text-slate-500 mb-1.5">📅 상담 날짜</label><input type="date" id="counsel-date" class="w-full bg-slate-50 border rounded-lg p-2 text-sm outline-none"></div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 mb-1.5">📌 상담 항목</label>
+                                <select id="counsel-category" class="w-full bg-slate-50 border rounded-lg p-2 text-sm outline-none">
+                                    <option value="교우 관계 / 사회성">교우 관계 / 사회성</option>
+                                    <option value="학업 성취 / 진로">학업 성취 / 진로</option>
+                                    <option value="행동 특성 / 생활 습관">행동 특성 / 생활 습관</option>
+                                    <option value="정서 안정 / 심리 상담">정서 안정 / 심리 상담</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div><label class="block text-xs font-bold text-slate-500 mb-1">💬 상담 내용 요약</label><textarea id="text-counsel-content" rows="3" placeholder="내용 입력..." class="w-full bg-slate-50 border rounded-lg p-2.5 text-sm outline-none resize-none"></textarea></div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div><label class="block text-xs font-bold text-slate-500 mb-1">💡 상담 결정 사항</label><textarea id="text-counsel-decision" rows="3" class="w-full bg-slate-50 border rounded-lg p-2.5 text-sm outline-none resize-none"></textarea></div>
+                            <div><label class="block text-xs font-bold text-slate-500 mb-1">📈 조치 사항 및 변화</label><textarea id="text-counsel-followup" rows="3" class="w-full bg-slate-50 border rounded-lg p-2.5 text-sm outline-none resize-none"></textarea></div>
+                        </div>
+                        <div class="bg-slate-100 p-4 rounded-xl border border-slate-200 space-y-3">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                <div class="bg-white p-3 rounded-lg border text-center"><label class="block text-xs font-semibold text-slate-500 mb-1">📸 사진 첨부</label><input type="file" id="upload-counsel-photo" accept="image/*" class="text-xs w-full"></div>
+                                <div class="bg-white p-3 rounded-lg border text-center"><label class="block text-xs font-semibold text-slate-500 mb-1">🎥 동영상 링크</label><input type="url" id="counsel-video-url" placeholder="구글드라이브/유튜브 링크" class="text-xs w-full border border-slate-200 rounded p-1.5 outline-none focus:border-blue-400"></div>
+                                <div class="bg-white p-3 rounded-lg border text-center"><label class="block text-xs font-semibold text-slate-500 mb-1">🎙️ 오디오 첨부</label><input type="file" id="upload-counsel-audio" accept="audio/*" class="text-xs w-full"></div>
+                            </div>
+                        </div>
+                        <div class="flex justify-end"><button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium shadow-md">💾 상담 일지 저장</button></div>
+                    </form>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200"><h3 class="font-bold text-slate-700 mb-4 text-sm">📜 해당 학생 누적 상담 이력</h3><div id="counselTimelineContainer" class="space-y-4"></div></div>
+            </div>
+        </section>
+
+        <section id="content-weekly" class="tab-content hidden space-y-4">
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <h3 class="text-lg font-bold text-slate-800 mb-4">📅 학급 전체 관찰 주간 종합 리포트</h3>
+                <div class="overflow-x-auto rounded-lg border border-slate-200"><table class="w-full text-left border-collapse"><thead><tr class="bg-slate-100 text-slate-600 text-xs font-bold border-b border-slate-200"><th class="p-3 text-center">이름</th><th class="p-3 text-left">관찰 맥락</th><th class="p-3 text-center">수업 태도</th><th class="p-3 text-center">학업 성취</th><th class="p-3 text-center">과제 수행</th><th class="p-3 text-left">종합 지도사항</th></tr></thead><tbody id="weeklyTableBody" class="divide-y text-sm"></tbody></table></div>
+            </div>
+        </section>
+
+        <section id="content-charts" class="tab-content hidden space-y-6">
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <h3 class="text-lg font-bold text-slate-800 mb-2">📊 영역별 정량 지표 데이터 분포</h3>
+                <div id="chartContainer" class="space-y-4 max-w-2xl"></div>
+            </div>
+        </section>
+
+        <section id="content-consult" class="tab-content hidden grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 lg:col-span-1 no-print"><h3 class="font-bold text-slate-700 mb-3 text-sm">👤 대상 학생 선택</h3><div id="consultStudentList" class="space-y-2"></div></div>
+            <div class="lg:col-span-3">
+                <div class="flex justify-end mb-4 no-print"><button onclick="window.print()" class="bg-blue-600 text-white px-5 py-2 rounded-lg text-sm font-medium shadow">🖨️ 일지 PDF / 인쇄하기</button></div>
+                <div id="printArea" class="print-area bg-white p-8 rounded-xl border border-slate-300 max-w-[210mm] mx-auto text-black">
+                    <h2 class="text-2xl font-bold text-center border-b-4 border-double border-slate-800 pb-2 mb-6">관찰 및 학업 성취 평가 종합 출력부</h2>
+                    <table class="w-full border-2 border-collapse border-slate-800 text-sm mb-6"><tr><td class="bg-slate-100 font-bold w-24 p-2 text-center">피기록학생</td><td id="p-name" class="p-2 w-48 font-medium">학생명</td><td class="bg-slate-100 font-bold w-24 p-2 text-center">출력 일자</td><td id="p-date" class="p-2 text-slate-600"></td></tr></table>
+                    <div id="printContent" class="space-y-4"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="content-printCounsel" class="tab-content hidden grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 lg:col-span-1 no-print"><h3 class="font-bold text-slate-700 mb-3 text-sm">👤 대상 학생 선택</h3><div id="printCounselStudentList" class="space-y-2"></div></div>
+            <div class="lg:col-span-3">
+                <div class="flex justify-end mb-4 no-print"><button onclick="window.print()" class="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-medium shadow">🖨️ 상담기록 PDF / 인쇄하기</button></div>
+                <div id="printAreaCounsel" class="print-area bg-white p-8 rounded-xl border border-slate-300 max-w-[210mm] mx-auto text-black">
+                    <h2 class="text-2xl font-bold text-center border-b-4 border-double border-slate-800 pb-2 mb-6">학 생 · 학 부 모 상 담 기 록 부</h2>
+                    <table class="w-full border-2 border-collapse border-slate-800 text-sm mb-6"><tr><td class="bg-slate-100 font-bold w-24 p-2 text-center">대상 학생명</td><td id="pc-name" class="p-2 w-48 font-medium">학생명</td><td class="bg-slate-100 font-bold w-24 p-2 text-center">장부 인쇄일</td><td id="pc-date" class="p-2 text-slate-600"></td></tr></table>
+                    <div id="printCounselContent" class="space-y-6"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="content-manage" class="tab-content hidden space-y-6">
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 max-w-2xl mx-auto">
+                <h3 class="text-lg font-bold text-slate-800 mb-2">⚙️ 학급 학생 명단 설정</h3>
+                <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <p class="text-xs text-amber-800 leading-relaxed">이 기기에 예전 방식(localStorage)으로 저장해 둔 기록이 있다면, 한 번만 눌러 온라인 계정으로 옮길 수 있습니다.</p>
+                    <button onclick="importLocalData()" class="shrink-0 bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-xs font-bold">📥 기존 로컬 데이터 가져오기</button>
+                </div>
+                <div class="bg-slate-50 p-4 rounded-lg mb-6 border border-slate-200"><div class="flex gap-2"><input type="text" id="newStudentInput" placeholder="추가할 학생 이름 입력" class="flex-1 bg-white border border-slate-200 rounded-lg p-2.5 text-sm outline-none"><button onclick="addStudent()" class="bg-blue-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium">추가</button></div></div>
+                <div class="overflow-x-auto rounded-lg border border-slate-200"><table class="w-full text-left border-collapse"><thead><tr class="bg-slate-100 text-slate-600 text-xs font-bold border-b border-slate-200"><th class="p-3 text-center">학생 이름</th><th class="p-3 text-right pr-6">관리</th></tr></thead><tbody id="manageTableBody" class="divide-y text-sm"></tbody></table></div>
+            </div>
+        </section>
+    </main>
+
+    <div id="checklistModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center z-50 no-print">
+        <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-5 mx-4">
+            <h3 class="text-lg font-bold text-center text-slate-900" id="modalMainTitle">새로 만들기</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">일자</label>
+                    <input type="date" id="modal-date" class="w-full bg-slate-50 border rounded-xl p-3 text-sm text-orange-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">제목</label>
+                    <input type="text" id="modal-title" placeholder="제목 입력" class="w-full bg-slate-50 border rounded-xl p-3 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-2" id="modalTargetLabel">체크박스 개수</label>
+                    <div class="flex flex-wrap gap-4 items-center bg-slate-50 p-3 rounded-xl border justify-between" id="modalRadioContainer"></div>
+                </div>
+            </div>
+            <div class="flex gap-3 pt-2">
+                <button type="button" onclick="closeChecklistModal()" class="flex-1 border py-3 rounded-xl text-sm text-slate-500">취소</button>
+                <button type="button" onclick="createChecklistSubmit()" class="flex-1 bg-blue-600 text-white py-3 rounded-xl text-sm" id="modalSubmitBtn">만들기</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================
+        //  ⚙️  Supabase 설정 — 본인 프로젝트 값으로 교체하세요
+        //  (Supabase 대시보드 → Project Settings → API 에서 확인)
+        // =========================================================
+        const SUPABASE_URL = " https://jmxhqpjvordxcwurrugk.supabase.co";          // 예: https://abcd1234.supabase.co
+        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpteGhxcGp2b3JkeGN3dXJydWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA2MDg3NDcsImV4cCI6MjA5NjE4NDc0N30.yV33kSjh1lavtI6fhOmnUr--cyGucK48bx5Kh2eF4uI";  // 'anon public' 키
+        const STORAGE_BUCKET = "media";                               // 사진/오디오 저장 버킷 이름
+        // =========================================================
+
+        const DEFAULT_STUDENTS = ["강경윤", "김선우", "김승유", "김재림", "김태유", "박지완", "박지윤", "여동건", "오윤하", "이승후", "임나윤"];
+        const STATE_KEYS = ["students", "records", "checklists", "counsels"];
+
+        let students = DEFAULT_STUDENTS.slice();
+        let currentStudent = ""; let consultStudent = ""; let checklists = []; let activeChecklistId = null; 
+        let currentEvalMode = "quant"; let records = []; let counsels = []; let selectedCounselTarget = "학생"; 
+        let currentCounselStudent = ""; let printCounselStudent = "";
+        let globalModalType = "check";
+
+        let supabaseClient = null;
+        let currentUser = null;
+        const _saveTimers = {};
+
+        window.onload = function() {
+            initSupabase();
+        };
+
+        // ---------------- 인증(로그인/회원가입/로그아웃) ----------------
+        function initSupabase() {
+            const notConfigured = !SUPABASE_URL || SUPABASE_URL.includes("여기에") || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes("여기에");
+            if (notConfigured) {
+                const w = document.getElementById('authConfigWarn');
+                w.classList.remove('hidden');
+                w.innerHTML = "⚠️ 아직 Supabase 설정이 입력되지 않았습니다.<br>코드 상단의 <b>SUPABASE_URL</b> / <b>SUPABASE_ANON_KEY</b>에 본인 프로젝트 값을 넣어주세요.";
+                return;
+            }
+            try {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+            } catch (err) {
+                alert("Supabase 초기화 실패: " + err.message);
+                return;
+            }
+            supabaseClient.auth.onAuthStateChange((event, session) => {
+                if (session && session.user) onLoggedIn(session.user);
+                else onLoggedOut();
+            });
+            supabaseClient.auth.getSession().then(({ data }) => {
+                if (data && data.session && data.session.user) onLoggedIn(data.session.user);
+            });
+        }
+
+        async function onLoggedIn(user) {
+            const wasSameUser = currentUser && currentUser.id === user.id;
+            currentUser = user;
+            document.getElementById('authOverlay').classList.add('hidden');
+            if (wasSameUser) return; // 토큰 자동 갱신 등 중복 호출 방지
+            await loadAllState();
+            if (students.length > 0) { currentStudent = students[0]; consultStudent = students[0]; currentCounselStudent = students[0]; printCounselStudent = students[0]; }
+            if (checklists.length > 0) activeChecklistId = checklists[0].id;
+            initApp();
+        }
+
+        function onLoggedOut() {
+            currentUser = null;
+            document.getElementById('authOverlay').classList.remove('hidden');
+        }
+
+        async function doLogin() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const errBox = document.getElementById('authError');
+            errBox.classList.add('hidden');
+            if (!supabaseClient) { errBox.textContent = "먼저 Supabase 설정을 입력해 주세요."; errBox.classList.remove('hidden'); return; }
+            const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error) { errBox.className = "text-xs text-red-600"; errBox.textContent = "로그인 실패: " + error.message; errBox.classList.remove('hidden'); }
+        }
+
+        async function doSignup() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const errBox = document.getElementById('authError');
+            errBox.classList.add('hidden');
+            if (!supabaseClient) { errBox.textContent = "먼저 Supabase 설정을 입력해 주세요."; errBox.classList.remove('hidden'); return; }
+            const { error } = await supabaseClient.auth.signUp({ email, password });
+            errBox.classList.remove('hidden');
+            if (error) { errBox.className = "text-xs text-red-600"; errBox.textContent = "회원가입 실패: " + error.message; }
+            else { errBox.className = "text-xs text-emerald-600"; errBox.textContent = "회원가입 완료(또는 확인 메일 발송). 이제 로그인하세요."; }
+        }
+
+        async function doLogout() {
+            if (supabaseClient) await supabaseClient.auth.signOut();
+        }
+
+        // ---------------- 데이터 동기화(불러오기/저장) ----------------
+        function stateMap() { return { students, records, checklists, counsels }; }
+
+        async function loadAllState() {
+            const { data, error } = await supabaseClient.from('app_state').select('key,value').eq('user_id', currentUser.id);
+            if (error) { console.error('불러오기 오류', error); alert("데이터 불러오기 오류: " + error.message); }
+            const byKey = {};
+            (data || []).forEach(row => { byKey[row.key] = row.value; });
+            students = Array.isArray(byKey.students) ? byKey.students : DEFAULT_STUDENTS.slice();
+            records = Array.isArray(byKey.records) ? byKey.records : [];
+            checklists = Array.isArray(byKey.checklists) ? byKey.checklists : [];
+            counsels = Array.isArray(byKey.counsels) ? byKey.counsels : [];
+            if (!byKey.students) await persistState('students'); // 최초 로그인 시 기본 명단 시드 저장
+        }
+
+        async function persistState(key) {
+            if (!currentUser || !supabaseClient) return;
+            const value = stateMap()[key];
+            const { error } = await supabaseClient.from('app_state')
+                .upsert({ user_id: currentUser.id, key: key, value: value, updated_at: new Date().toISOString() }, { onConflict: 'user_id,key' });
+            if (error) console.error('저장 오류(' + key + ')', error);
+        }
+
+        function persistAll() { STATE_KEYS.forEach(k => persistState(k)); }
+
+        // 고빈도 입력(체크박스/점수/메모)은 디바운스로 묶어서 저장
+        function queueSave(key) {
+            clearTimeout(_saveTimers[key]);
+            _saveTimers[key] = setTimeout(() => persistState(key), 700);
+        }
+
+        async function importLocalData() {
+            if (!currentUser) { alert("먼저 로그인해 주세요."); return; }
+            if (!confirm("이 브라우저(localStorage)에 저장된 기존 데이터를 온라인 계정으로 가져옵니다.\n현재 온라인 데이터가 덮어쓰여질 수 있습니다. 진행할까요?")) return;
+            try {
+                const s = localStorage.getItem('school_students');
+                const r = localStorage.getItem('school_classroom_records');
+                const c = localStorage.getItem('school_checklists');
+                const co = localStorage.getItem('school_counsels');
+                if (s) students = JSON.parse(s);
+                if (r) records = JSON.parse(r);
+                if (c) checklists = JSON.parse(c);
+                if (co) counsels = JSON.parse(co);
+                await Promise.all(STATE_KEYS.map(k => persistState(k)));
+                if (students.length > 0) { currentStudent = students[0]; consultStudent = students[0]; currentCounselStudent = students[0]; printCounselStudent = students[0]; }
+                if (checklists.length > 0) activeChecklistId = checklists[0].id;
+                initApp();
+                alert("기존 로컬 데이터를 온라인 계정으로 가져왔습니다.");
+            } catch (e) { alert("가져오기 중 오류: " + e.message); }
+        }
+
+        // ---------------- 미디어(파일 업로드 / 표시) ----------------
+        function getBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function uploadFile(file) {
+            if (!file || !currentUser || !supabaseClient) return null;
+            const safeName = file.name.replace(/[^\w.\-]/g, '_');
+            const path = `${currentUser.id}/${Date.now()}_${safeName}`;
+            const { error } = await supabaseClient.storage.from(STORAGE_BUCKET).upload(path, file, { upsert: false });
+            if (error) { console.error('업로드 오류', error); alert("파일 업로드 실패: " + error.message); return null; }
+            return path; // 비공개 버킷: 영구 URL이 아닌 '경로'만 저장 → 표시할 때마다 서명 URL을 새로 발급
+        }
+
+        const SIGNED_URL_TTL = 3600; // 서명 URL 유효시간(초). 기본 1시간
+
+        // 값이 우리 버킷의 '경로'인지(=서명 필요) 판별. http/data/blob 로 시작하면 외부·기존 데이터로 보고 그대로 사용
+        function isStoragePath(v) {
+            if (!v) return false;
+            v = String(v);
+            return !v.startsWith('http') && !v.startsWith('data:') && !v.startsWith('blob:');
+        }
+
+        async function signPath(path) {
+            if (!supabaseClient) return null;
+            const { data, error } = await supabaseClient.storage.from(STORAGE_BUCKET).createSignedUrl(path, SIGNED_URL_TTL);
+            if (error) { console.error('서명 URL 발급 오류', error); return null; }
+            return data.signedUrl;
+        }
+
+        // innerHTML 설정 후 호출 → 자리표시 요소들에 짧은 수명의 서명 URL을 채워 넣음
+        async function hydrateSignedMedia(container) {
+            if (!container || !container.querySelectorAll) return;
+            const nodes = container.querySelectorAll('[data-storage-path]');
+            await Promise.all(Array.from(nodes).map(async (node) => {
+                const path = node.getAttribute('data-storage-path');
+                if (!path) return;
+                const url = await signPath(path);
+                node.removeAttribute('data-storage-path');
+                if (!url) { node.setAttribute('alt', '첨부 파일을 불러오지 못했습니다'); return; }
+                node.setAttribute('src', url);
+            }));
+        }
+
+        function makeMediaHTML(media) {
+            if (!media) return '';
+            let html = '';
+            if (media.photo) {
+                if (isStoragePath(media.photo)) html += `<div class="mt-2"><img data-storage-path="${media.photo}" class="max-h-48 rounded-lg border border-slate-200 bg-slate-100" alt="첨부 사진 불러오는 중..."></div>`;
+                else html += `<div class="mt-2"><img src="${media.photo}" class="max-h-48 rounded-lg border border-slate-200"></div>`;
+            }
+            if (media.audio) {
+                if (isStoragePath(media.audio)) html += `<div class="mt-2"><audio controls data-storage-path="${media.audio}" class="w-full"></audio></div>`;
+                else html += `<div class="mt-2"><audio controls src="${media.audio}" class="w-full"></audio></div>`;
+            }
+            if (media.video) {
+                if (String(media.video).startsWith('data:')) {
+                    html += `<div class="mt-2"><video controls src="${media.video}" class="max-h-48 w-full rounded-lg border border-slate-200"></video></div>`;
+                } else {
+                    html += `<div class="mt-2"><a href="${media.video}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-blue-600 underline text-xs font-medium">🎥 첨부 동영상 보기 (새 창)</a></div>`;
+                }
+            }
+            return html;
+        }
+
+        function initApp() {
+            renderStudentList(); renderConsultStudentList(); renderCounselStudentList(); renderPrintCounselStudentList(); renderManageTable(); renderChecklistMenu(); renderActiveChecklistMatrix();
+            if (currentStudent) selectStudent(currentStudent);
+            if (currentCounselStudent) selectCounselStudent(currentCounselStudent);
+            if (printCounselStudent) selectPrintCounselStudent(printCounselStudent);
+            setEvalMode('quant');
+            document.getElementById('p-date').innerText = new Date().toISOString().split('T')[0];
+            document.getElementById('pc-date').innerText = new Date().toISOString().split('T')[0];
+        }
+
+        function updateStorage() {
+            persistAll(); // 온라인 계정에 비동기 저장(백그라운드)
+            renderStudentList(); renderConsultStudentList(); renderCounselStudentList(); renderPrintCounselStudentList(); renderManageTable(); renderChecklistMenu(); renderActiveChecklistMatrix(); renderCounselTimeline(); renderPrintCounselLog();
+        }
+
+        function openChecklistModal(type) {
+            globalModalType = type;
+            document.getElementById('modal-title').value = '';
+            document.getElementById('modal-date').value = new Date().toISOString().split('T')[0];
+            
+            const label = document.getElementById('modalTargetLabel');
+            const radioBox = document.getElementById('modalRadioContainer');
+            const submitBtn = document.getElementById('modalSubmitBtn');
+
+            if(type === 'check') {
+                label.innerText = "체크박스 개수";
+                submitBtn.className = "flex-1 bg-blue-600 text-white py-3 rounded-xl text-sm font-medium";
+                radioBox.innerHTML = [1,2,3,4,5].map(v => `<label class="inline-flex items-center text-xs text-slate-700 cursor-pointer"><input type="radio" name="checkCount" value="${v}" ${v===3?'checked':''} class="mr-1"><span>${v}개</span></label>`).join('');
+            } else {
+                label.innerText = "평가개수 (원하는 점수로 입력)";
+                submitBtn.className = "flex-1 bg-orange-500 text-white py-3 rounded-xl text-sm font-medium";
+                radioBox.innerHTML = [1,2,3,4,5].map(v => `<label class="inline-flex items-center text-xs text-slate-700 cursor-pointer"><input type="radio" name="checkCount" value="${v}" ${v===3?'checked':''} class="mr-1"><span>${v}열</span></label>`).join('');
+            }
+            
+            const modal = document.getElementById('checklistModal');
+            modal.style.display = 'flex';
+            modal.classList.remove('hidden');
+        }
+
+        function closeChecklistModal() { 
+            const modal = document.getElementById('checklistModal');
+            modal.style.display = 'none';
+            modal.classList.add('hidden');
+        }
+
+        function createChecklistSubmit() {
+            const date = document.getElementById('modal-date').value;
+            const title = document.getElementById('modal-title').value.trim();
+            const itemCount = parseInt(document.querySelector('input[name="checkCount"]:checked').value);
+            if(!title) { alert("제목을 입력해 주세요."); return; }
+            
+            let customTitles = [];
+            for(let i=1; i<=itemCount; i++) customTitles.push(i.toString());
+
+            const newChk = { id: Date.now(), type: globalModalType, date: date, title: title, itemCount: itemCount, columnTitles: customTitles, checkData: {} };
+            
+            // 명단 자동 동기화 고정 장치
+            students.forEach(name => {
+                if(globalModalType === 'check') {
+                    newChk.checkData[name] = { checks: Array(itemCount).fill(false), memo: "" };
+                } else {
+                    newChk.checkData[name] = { scores: Array(itemCount).fill(""), memo: "" };
+                }
+            });
+
+            checklists.unshift(newChk); 
+            activeChecklistId = newChk.id; 
+            
+            closeChecklistModal();
+            updateStorage(); 
+        }
+
+        function renderChecklistMenu() {
+            const container = document.getElementById('checklistMenuContainer');
+            if(checklists.length === 0) { container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">생성된 장부가 없습니다.</p>`; return; }
+            
+            let html = "";
+            for(let i=0; i<checklists.length; i++) {
+                let chk = checklists[i];
+                let badge = chk.type === 'check' ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800';
+                let label = chk.type === 'check' ? '체크' : '평가';
+                let isSelected = chk.id === activeChecklistId ? 'bg-slate-100 font-bold border-slate-400' : '';
+                html += `<div class="w-full text-left p-2.5 border rounded-xl text-xs transition relative ${isSelected}">
+                    <div class="cursor-pointer pr-4" onclick="selectChecklist(${chk.id})">
+                        <span class="px-1.5 py-0.5 rounded text-[9px] ${badge} mr-1">${label}</span>
+                        <span class="truncate">${chk.title}</span>
+                    </div>
+                </div>`;
+            }
+            container.innerHTML = html;
+        }
+
+        function selectChecklist(id) { activeChecklistId = id; renderChecklistMenu(); renderActiveChecklistMatrix(); }
+
+        // [구조 무결성 강화 보완] 데이터 자동 복원 기능이 결합된 핵심 격자판 출력기
+        function renderActiveChecklistMatrix() {
+            const head = document.getElementById('checklistTableHead'); 
+            const body = document.getElementById('checklistTableBody'); 
+            const titleBox = document.getElementById('activeChecklistHeader'); 
+            const bar = document.getElementById('matrixActionBar');
+            
+            const currentChk = checklists.find(c => c.id === activeChecklistId);
+            if(!currentChk) {
+                titleBox.innerHTML = `<div><h3 class="text-base font-bold text-slate-400">선택된 장부가 없습니다.</h3></div>`;
+                head.innerHTML = `<th class="p-3 bg-slate-100 border text-slate-700 w-16 text-center">번호</th><th class="p-3 bg-slate-100 border text-slate-700 w-24 text-center">학생명</th>`;
+                body.innerHTML = `<tr><td colspan="3" class="p-8 text-slate-400 text-xs">장부를 추가하거나 지정해 주세요.</td></tr>`;
+                bar.classList.add('hidden'); return;
+            }
+
+            bar.classList.remove('hidden');
+            const formattedDate = currentChk.date.replace(/-/g, '.').substring(2);
+            titleBox.innerHTML = `<div class="space-y-1"><h2 class="text-xl font-bold text-slate-900">✨ ${currentChk.title}</h2><p class="text-xs text-slate-400">📅 ${formattedDate}</p></div>`;
+
+            let headHTML = `<th class="p-3 bg-slate-100 border text-slate-700 w-16 text-center border-slate-200">번호</th><th class="p-3 bg-slate-100 border text-slate-700 w-28 text-center border-slate-200">학생명</th>`;
+            if(!currentChk.columnTitles || currentChk.columnTitles.length !== currentChk.itemCount) {
+                currentChk.columnTitles = []; for(let i=1; i<=currentChk.itemCount; i++) currentChk.columnTitles.push(i.toString());
+            }
+            for(let i=0; i<currentChk.itemCount; i++) headHTML += `<th class="p-3 bg-slate-100 border text-slate-700 font-bold text-center border-slate-200 min-w-[80px]">${currentChk.columnTitles[i]}</th>`;
+            headHTML += `<th class="p-3 bg-slate-100 border text-slate-700 font-bold text-center border-slate-200 w-40">메모</th>`;
+            head.innerHTML = headHTML;
+
+            if (students.length === 0) {
+                body.innerHTML = `<tr><td colspan="10" class="p-4 text-center text-xs text-slate-400">등록된 학생이 없습니다. 학생 명단 관리에서 명단을 먼저 추가해 주세요.</td></tr>`;
+                return;
+            }
+
+            let bodyHTML = "";
+            students.forEach((name, userIdx) => {
+                const sNo = userIdx + 1;
+                
+                // 💥 [해결 메커니즘] 과거 데이터 깨짐이나 추가 명단 누락을 방지하는 실시간 자동 복원 및 생성 블록
+                if (!currentChk.checkData[name] || typeof currentChk.checkData[name] !== 'object') {
+                    if (currentChk.type === 'check') {
+                        currentChk.checkData[name] = { checks: Array(currentChk.itemCount).fill(false), memo: "" };
+                    } else {
+                        currentChk.checkData[name] = { scores: Array(currentChk.itemCount).fill(""), memo: "" };
+                    }
+                }
+                
+                bodyHTML += `<tr class="hover:bg-slate-50/70 transition text-slate-800 border-b border-slate-200">
+                    <td class="p-2.5 border text-center font-medium bg-slate-50/40 text-slate-500 border-slate-200">${sNo}</td>
+                    <td class="p-2.5 border font-semibold text-left pl-4 bg-slate-50/40 border-slate-200">${name}</td>`;
+
+                if(currentChk.type === 'check') {
+                    if (!Array.isArray(currentChk.checkData[name].checks)) {
+                        currentChk.checkData[name].checks = Array(currentChk.itemCount).fill(false);
+                    }
+                    const userObj = currentChk.checkData[name].checks;
+                    for(let idx=0; idx<currentChk.itemCount; idx++) {
+                        bodyHTML += `<td class="p-2.5 border text-center border-slate-200"><input type="checkbox" ${userObj[idx]?"checked":""} onclick="toggleMatrixCheck(${currentChk.id}, '${name}', ${idx}, this.checked)" class="w-5 h-5 rounded text-blue-600 cursor-pointer"></td>`;
+                    }
+                } else {
+                    if (!Array.isArray(currentChk.checkData[name].scores)) {
+                        currentChk.checkData[name].scores = Array(currentChk.itemCount).fill("");
+                    }
+                    const userScores = currentChk.checkData[name].scores;
+                    for(let idx=0; idx<currentChk.itemCount; idx++) {
+                        bodyHTML += `<td class="p-1 border text-center border-slate-200"><input type="text" value="${userScores[idx] || ''}" oninput="updateEvalScoreData(${currentChk.id}, '${name}', ${idx}, this.value)" placeholder="입력" class="w-full text-center bg-transparent p-1.5 text-xs outline-none border border-slate-200 rounded focus:bg-white focus:border-blue-400"></td>`;
+                    }
+                }
+                bodyHTML += `<td class="p-1 border text-center border-slate-200"><input type="text" value="${currentChk.checkData[name].memo || ''}" oninput="updateEvalMemoData(${currentChk.id}, '${name}', this.value)" placeholder="메모 기록" class="w-full bg-transparent p-1.5 text-xs outline-none border border-slate-200 rounded focus:bg-white focus:border-blue-400"></td></tr>`;
+            });
+            body.innerHTML = bodyHTML;
+        }
+
+        function addNewStudentToActiveBoard() {
+            const currentChk = checklists.find(c => c.id === activeChecklistId);
+            if(!currentChk) { alert("먼저 장부를 선택하거나 생성해 주세요."); return; }
+            
+            const newName = prompt("이 체크/평가판에 추가로 등록할 학생 이름을 입력해 주세요:");
+            if(!newName || newName.trim() === "") return;
+            const cleanName = newName.trim();
+
+            // 이미 학급 명단에 있는 학생이면 중복 추가 방지
+            if (students.includes(cleanName)) {
+                alert("이미 학급 명단에 등록되어 있는 학생입니다.");
+                return;
+            }
+
+            // 1) 학급 학생 명단(마스터)에 추가 → 학생 명단 관리 메뉴에 자동 반영
+            students.push(cleanName);
+
+            // 2) 생성되어 있는 모든 체크판/평가판에 신규 학생 데이터 자동 생성 (현재 장부 포함)
+            checklists.forEach(chk => {
+                if(!chk.checkData[cleanName]) {
+                    chk.checkData[cleanName] = chk.type === 'check'
+                        ? { checks: Array(chk.itemCount).fill(false), memo: "" }
+                        : { scores: Array(chk.itemCount).fill(""), memo: "" };
+                }
+            });
+
+            updateStorage();
+        }
+
+        function triggerColumnTitleEdit() {
+            const currentChk = checklists.find(c => c.id === activeChecklistId); if(!currentChk) return;
+            for(let i=0; i<currentChk.itemCount; i++) {
+                let userTitle = prompt(`[${i+1}번째 열] 제목을 입력하세요:`, currentChk.columnTitles[i] || (i+1).toString());
+                if(userTitle !== null && userTitle.trim() !== "") currentChk.columnTitles[i] = userTitle.trim();
+            }
+            queueSave('checklists'); renderActiveChecklistMatrix();
+        }
+
+        function toggleMatrixCheck(chkId, name, idx, val) { const chk = checklists.find(c => c.id === chkId); if(chk && chk.checkData[name]) { if(!chk.checkData[name].checks) chk.checkData[name].checks = Array(chk.itemCount).fill(false); chk.checkData[name].checks[idx] = val; queueSave('checklists'); } }
+        function updateEvalScoreData(chkId, name, idx, val) { const chk = checklists.find(c => c.id === chkId); if(chk && chk.checkData[name]) { if(!chk.checkData[name].scores) chk.checkData[name].scores = Array(chk.itemCount).fill(""); chk.checkData[name].scores[idx] = val; queueSave('checklists'); } }
+        function updateEvalMemoData(chkId, name, val) { const chk = checklists.find(c => c.id === chkId); if(chk && chk.checkData[name]) { chk.checkData[name].memo = val; queueSave('checklists'); } }
+        function resetCurrentBoardData() { if(!confirm("현재 데이터 전체를 초기화하겠습니까?")) return; const chk = checklists.find(c => c.id === activeChecklistId); if(chk) { students.forEach(name => { if(chk.type === 'check') chk.checkData[name] = { checks: Array(chk.itemCount).fill(false), memo: "" }; else chk.checkData[name] = { scores: Array(chk.itemCount).fill(""), memo: "" }; }); updateStorage(); } }
+        function deleteCurrentActiveBoard() { if(!confirm("장부를 파기합니까?")) return; checklists = checklists.filter(c => c.id !== activeChecklistId); activeChecklistId = checklists.length > 0 ? checklists[0].id : null; updateStorage(); }
+
+        // ==========================================
+        // 멀티미디어 및 관찰/상담 정석 스크립트단
+        // ==========================================
+        async function saveRecord(e) {
+            e.preventDefault(); if (!currentStudent) return;
+            const now = new Date(); const timestamp = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const pFile = document.getElementById('upload-obs-photo').files[0]; const aFile = document.getElementById('upload-obs-audio').files[0];
+            const videoUrl = document.getElementById('obs-video-url').value.trim();
+            const mediaData = { photo: pFile ? await uploadFile(pFile) : null, video: videoUrl || null, audio: aFile ? await uploadFile(aFile) : null };
+
+            const newRec = {
+                id: Date.now(), student: currentStudent, date: timestamp,
+                title: document.getElementById('info-title').value.trim() || "일반 관찰", subject: document.getElementById('info-subject').value.trim() || "전체", situation: document.getElementById('info-situation').value.trim() || "수업중",
+                attitudeQuant: document.getElementById('rating-attitude').value, attitudeQual: document.getElementById('text-attitude-qual').value.trim(),
+                academicQuant: document.getElementById('rating-academic').value, academicQual: document.getElementById('text-academic-qual').value.trim(),
+                homeworkQuant: document.getElementById('rating-homework').value, homeworkQual: document.getElementById('text-homework-qual').value.trim(),
+                life: document.getElementById('text-life').value.trim() || "없음", character: document.getElementById('text-character').value.trim() || "없음", guidance: document.getElementById('text-guidance').value.trim() || "없음", media: mediaData
+            };
+            records.unshift(newRec); updateStorage(); renderTimeline(); document.getElementById('recordForm').reset(); alert("관찰지가 정상 등록되었습니다.");
+        }
+
+        function renderTimeline() {
+            const container = document.getElementById('individualTimeline'); const filtered = records.filter(r => r.student === currentStudent);
+            if (filtered.length === 0) { container.innerHTML = `<p class="text-xs text-slate-400 text-center py-2">기록 없음</p>`; return; }
+            container.innerHTML = filtered.map(r => `<div class="border p-3 rounded-xl text-xs bg-white relative"><button onclick="deleteRecord(${r.id})" class="absolute top-2 right-2 text-red-400">삭제</button><div class="font-bold text-blue-600 border-b pb-1">[${r.subject}] ${r.title} (${r.date})</div><div class="mt-1 text-slate-700">${r.guidance}</div>${makeMediaHTML(r.media)}</div>`).join('');
+            hydrateSignedMedia(container);
+        }
+
+        async function saveCounselRecord(e) {
+            e.preventDefault(); if (!currentCounselStudent) return;
+            const pFile = document.getElementById('upload-counsel-photo').files[0]; const aFile = document.getElementById('upload-counsel-audio').files[0];
+            const videoUrl = document.getElementById('counsel-video-url').value.trim();
+            const mediaData = { photo: pFile ? await uploadFile(pFile) : null, video: videoUrl || null, audio: aFile ? await uploadFile(aFile) : null };
+
+            const newCounsel = {
+                id: Date.now(), student: currentCounselStudent, target: selectedCounselTarget, date: document.getElementById('counsel-date').value || new Date().toISOString().split('T')[0], category: document.getElementById('counsel-category').value,
+                content: document.getElementById('text-counsel-content').value.trim() || "기재 없음", decision: document.getElementById('text-counsel-decision').value.trim() || "미정", followup: document.getElementById('text-counsel-followup').value.trim() || "관찰 필요", media: mediaData
+            };
+            counsels.unshift(newCounsel); updateStorage(); document.getElementById('counselForm').reset(); alert("상담 일지 저장 완료.");
+        }
+
+        function renderCounselTimeline() {
+            const container = document.getElementById('counselTimelineContainer'); const filtered = counsels.filter(c => c.student === currentCounselStudent);
+            if(filtered.length === 0) { container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">이력 없음</p>`; return; }
+            container.innerHTML = filtered.map(c => `<div class="border p-3 rounded-xl text-xs bg-slate-50 space-y-1 relative"><button onclick="deleteCounselRecord(${c.id})" class="absolute top-2 right-2 text-red-400">삭제</button><div class="font-bold">[${c.target}] ${c.date} | 분류: ${c.category}</div><div class="text-slate-600">${c.content}</div>${makeMediaHTML(c.media)}</div>`).join('');
+            hydrateSignedMedia(container);
+        }
+
+        // 🛠️ [정밀 수정 완료] 구문 오류 유발 요소를 완벽하게 소멸시키고 예외 처리를 튼튼하게 채운 필터 구문
+        function setEvalMode(mode) {
+            currentEvalMode = mode;
+            document.querySelectorAll('.mode-btn').forEach(btn => btn.classList.replace('bg-white','text-slate-600'));
+            const activeBtn = document.getElementById(`btn-mode-${mode}`);
+            if (activeBtn) activeBtn.className = "mode-btn px-4 py-2 text-xs font-medium rounded-lg bg-white shadow-sm text-blue-600";
+            
+            const qAtt = document.getElementById('box-attitude-quant'); const wAtt = document.getElementById('box-attitude-qual');
+            const qAca = document.getElementById('box-academic-quant'); const wAca = document.getElementById('box-academic-qual');
+            const qHom = document.getElementById('box-homework-quant'); const wHom = document.getElementById('box-homework-qual');
+            
+            if (mode === 'quant') {
+                if (qAtt) qAtt.classList.remove('hidden'); if (wAtt) wAtt.classList.add('hidden');
+                if (qAca) qAca.classList.remove('hidden'); if (wAca) wAca.classList.add('hidden');
+                if (qHom) qHom.classList.remove('hidden'); if (wHom) wHom.classList.add('hidden');
+            } else if (mode === 'qual') {
+                if (qAtt) qAtt.classList.add('hidden'); if (wAtt) wAtt.classList.remove('hidden');
+                if (qAca) qAca.classList.add('hidden'); if (wAca) wAca.classList.remove('hidden');
+                if (qHom) qHom.classList.add('hidden'); if (wHom) wHom.classList.remove('hidden');
+            } else if (mode === 'mixed') {
+                if (qAtt) qAtt.classList.remove('hidden'); if (wAtt) wAtt.classList.remove('hidden');
+                if (qAca) qAca.classList.remove('hidden'); if (wAca) wAca.classList.remove('hidden');
+                if (qHom) qHom.classList.remove('hidden'); if (wHom) wHom.classList.remove('hidden');
+            }
+        }
+
+        function renderPrintCounselLog() { const container = document.getElementById('printCounselContent'); if (!printCounselStudent) return; const filtered = counsels.filter(c => c.student === printCounselStudent); if(filtered.length === 0) { container.innerHTML = `<p class="p-4 text-xs text-slate-400">내역 없음</p>`; return; } container.innerHTML = filtered.map((c, idx) => `<div class="border border-slate-900 rounded p-4 space-y-2 text-xs"><div class="font-bold bg-slate-100 p-1.5 flex justify-between"><span>상담 분류</span><span>구분: ${c.target} | 일자: ${c.date}</span></div><div><b>내용:</b> ${c.content}</div><div><b>결정:</b> ${c.decision}</div>${makeMediaHTML(c.media)}</div>`).join(''); hydrateSignedMedia(container); }
+        function renderConsultLog() { const container = document.getElementById('printContent'); const filtered = records.filter(r => r.student === consultStudent); if(filtered.length === 0) { container.innerHTML = `<p class="text-xs text-slate-400">관찰 기록 없음</p>`; return; } container.innerHTML = filtered.map(r => `<div class="border border-slate-800 p-3 rounded text-xs"><div><b>주제:</b> ${r.title} | ${r.date}</div><div><b>내용:</b> ${r.guidance}</div>${makeMediaHTML(r.media)}</div>`).join(''); hydrateSignedMedia(container); }
+        function setCounselTarget(target) { selectedCounselTarget = target; document.querySelectorAll('.counsel-target-btn').forEach(btn => { btn.classList.remove('bg-white', 'shadow-sm', 'text-indigo-600'); btn.classList.add('text-slate-600'); }); document.getElementById(target === '학생' ? 'btn-target-student' : 'btn-target-parent').className = "counsel-target-btn flex-1 py-1.5 text-xs font-medium rounded bg-white shadow-sm text-indigo-600"; }
+        function renderWeeklyReport() { const tbody = document.getElementById('weeklyTableBody'); if (records.length === 0) return; tbody.innerHTML = records.map(r => `<tr class="border-b text-xs"><td class="p-3 font-bold">${r.student}</td><td class="p-3"><b>${r.title}</b></td><td class="p-3">${r.attitudeQuant||'-'}</td><td class="p-3">${r.academicQuant||'-'}</td><td class="p-3">${r.homeworkQuant||'-'}</td><td class="p-3">${r.guidance}</td></tr>`).join(''); }
+        function renderCharts() { const container = document.getElementById('chartContainer'); const counts = { "수업 태도": 0, "학업 성취": 0, "과제 수행": 0 }; records.forEach(r => { if(r.attitudeQuant) counts["수업 태도"]++; if(r.academicQuant) counts["학업 성취"]++; if(r.homeworkQuant) counts["과제 수행"]++; }); const max = Math.max(...Object.values(counts), 1); container.innerHTML = Object.keys(counts).map(k => `<div class="space-y-1 text-xs"><div class="flex justify-between font-semibold"><span>${k}</span><span>${counts[k]}건</span></div><div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden"><div class="bg-blue-600 h-full" style="width: ${(counts[k]/max)*100}%"></div></div></div>`).join(''); }
+        function addStudent() { const input = document.getElementById('newStudentInput'); const name = input.value.trim(); if (!name || students.includes(name)) return; students.push(name); checklists.forEach(chk => { if(!chk.checkData[name]) chk.checkData[name] = chk.type === 'check' ? { checks: Array(chk.itemCount).fill(false), memo: "" } : { scores: Array(chk.itemCount).fill(""), memo: "" }; }); updateStorage(); selectStudent(name); }
+        function deleteStudent(name) { if(!confirm("삭제합니까?")) return; students = students.filter(s => s !== name); records = records.filter(r => r.student !== name); checklists.forEach(c => { if(c.checkData[name]) delete c.checkData[name]; }); counsels = counsels.filter(c => c.student !== name); currentStudent = students[0] || ""; consultStudent = students[0] || ""; currentCounselStudent = students[0] || ""; printCounselStudent = students[0] || ""; updateStorage(); }
+        function renderManageTable() { document.getElementById('manageTableBody').innerHTML = students.map(name => `<tr class="border-b"><td class="p-3 font-bold">${name}</td><td class="p-3 text-right"><button onclick="deleteStudent('${name}')" class="text-red-500">삭제</button></td></tr>`).join(''); }
+        function renderStudentList() { const container = document.getElementById('studentList'); container.innerHTML = students.map(name => `<button type="button" onclick="selectStudent('${name}')" class="w-full text-left p-2 rounded-lg border text-xs flex justify-between items-center ${name===currentStudent?'bg-blue-50 text-blue-700 font-bold border-blue-400':''}"><span>👤 ${name}</span></button>`).join(''); }
+        function renderConsultStudentList() { document.getElementById('consultStudentList').innerHTML = students.map(name => `<button type="button" onclick="selectConsultStudent('${name}')" class="w-full text-left p-2 border rounded-lg text-xs ${name===consultStudent?'bg-indigo-50 text-indigo-700 font-bold border-indigo-400':''}">👤 ${name}</button>`); }
+        function renderCounselStudentList() { document.getElementById('counselStudentList').innerHTML = students.map(name => `<button type="button" onclick="selectCounselStudent('${name}')" class="w-full text-left p-2 rounded-lg border text-xs ${name===currentCounselStudent?'bg-indigo-50 text-indigo-700 font-bold border-indigo-400':''}"><span>👤 ${name}</span></button>`).join(''); }
+        function renderPrintCounselStudentList() { document.getElementById('printCounselStudentList').innerHTML = students.map(name => `<button type="button" onclick="selectPrintCounselStudent('${name}')" class="w-full text-left p-2 border rounded-lg text-xs ${name===printCounselStudent?'bg-indigo-50 text-indigo-700 font-bold border-indigo-400':''}">👤 ${name}</button>`).join(''); }
+        function selectStudent(name) { currentStudent = name; document.getElementById('selectedStudentName').innerText = name; renderStudentList(); renderTimeline(); }
+        function selectConsultStudent(name) { consultStudent = name; renderConsultStudentList(); renderConsultLog(); }
+        function selectCounselStudent(name) { currentCounselStudent = name; document.getElementById('selectedCounselStudentName').innerText = name; renderCounselStudentList(); renderCounselTimeline(); }
+        function selectPrintCounselStudent(name) { printCounselStudent = name; document.getElementById('pc-name').innerText = name; renderPrintCounselStudentList(); renderPrintCounselLog(); }
+        function deleteRecord(id) { records = records.filter(r => r.id !== id); updateStorage(); renderTimeline(); }
+        function deleteCounselRecord(id) { counsels = counsels.filter(c => c.id !== id); updateStorage(); }
+        
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.tab-btn').forEach(el => {
+                el.classList.remove('border-blue-600', 'text-blue-600');
+                el.classList.add('border-transparent', 'text-slate-500');
+            });
+            
+            const targetContent = document.getElementById(`content-${tabId}`); 
+            if (targetContent) targetContent.classList.remove('hidden');
+            
+            const activeTab = document.getElementById(`tab-${tabId}`); 
+            if (activeTab) { 
+                activeTab.classList.remove('border-transparent', 'text-slate-500'); 
+                activeTab.classList.add('border-blue-600', 'text-blue-600'); 
+            }
+            
+            if (tabId === 'weekly') renderWeeklyReport(); 
+            if (tabId === 'charts') renderCharts(); 
+            if (tabId === 'consult') renderConsultLog(); 
+            if (tabId === 'manage') renderManageTable();
+            if (tabId === 'checklist') { renderChecklistMenu(); renderActiveChecklistMatrix(); }
+            if (tabId === 'counsel') { renderCounselStudentList(); renderCounselTimeline(); }
+            if (tabId === 'printCounsel') { renderPrintCounselStudentList(); renderPrintCounselLog(); }
+        }
+
+        function exportToCSV() {
+            if(records.length === 0) return;
+            let csvContent = "\uFEFFData\n일시,학생명,활동제목,교사조치\n";
+            records.forEach(r => { csvContent += `${r.date},${r.student},${r.title},${r.guidance.replace(/,/g," ")}\n`; });
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.setAttribute("href", url); link.setAttribute("download", `학급기록부.csv`);
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
